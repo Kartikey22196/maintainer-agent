@@ -150,7 +150,7 @@ def _profile_env(profile: str = PROFILE) -> dict:
     # key this file reads out of _ENV against this tuple.
     keys = ("REPO_PATH", "REPO_SLUG", "STATE_DIR", "TASKS", "POST", "GH_ACCOUNT",
             "MAINTAINER_NAME", "REQUIRED_COMMANDS", "CLAIM_LABEL",
-            "CLAIM_STALE_DAYS", "RETENTION_DAYS", "PROD_GLOBS", "SELF_REPAIR") + tuple(DEFAULTS)
+            "RETENTION_DAYS", "PROD_GLOBS", "SELF_REPAIR") + tuple(DEFAULTS)
     # The path goes in as an ARGUMENT, never interpolated into the script. The
     # key names are a literal tuple in this file, so they are the only thing
     # that reaches the command text.
@@ -1194,7 +1194,9 @@ def cmd_claims() -> None:
     if not issues:
         print(f"no open issue carries '{label}'")
         return
-    stale_days = _tunable_int("CLAIM_STALE_DAYS")
+    # The same window as `stale`. With one of its own (7 days against 9), this asked
+    # for a check-in on a hold that `stale` did not name yet (#431).
+    stale_days = _tunable_int("STALE_HOLD_DAYS")
     print(f"{'issue':7} {'who':22} {'idle':>6}  state")
     # An OFFER and a CLAIM are not the same thing, and this used to print both
     # as "NOT assigned, so it is invisible to their dashboard" with an assign
@@ -1230,14 +1232,18 @@ def cmd_claims() -> None:
             unreadable_threads = True
             print(f"UNREADABLE #{i['number']:<5} {who:22} could not read its comments, so idle time is unknown")
             continue
+        # An open pull request that closes the issue is work, however quiet the
+        # thread is. `stale` already skipped such a hold while this asked for a
+        # check-in on it (#431).
+        due = "stale, a check-in is due" if idle >= stale_days else "active"
         if assignees:
-            flag = "stale, a check-in is due" if idle >= stale_days else "active"
+            pr = next((by_pr[a] for a in (_login(a["login"]) for a in assignees) if a in by_pr), None)
+            flag = f"active; working in PR #{pr}" if pr else due
         elif answered:
             who = ", ".join(sorted(answered))
             first = sorted(answered)[0]
             pr = answered_by.get(first)
-            flag = ("stale, a check-in is due" if idle >= stale_days else "active")
-            flag += (f"; answered with PR #{pr}" if pr else "; replied")
+            flag = f"active; answered with PR #{pr}" if pr else f"{due}; replied"
             flag += " but NOT assigned, so their dashboard cannot see it"
             to_assign.append((i["number"], first))
         elif waiting:
@@ -1255,7 +1261,8 @@ def cmd_claims() -> None:
         # answers it, and a reader acting on that would be acting on half the
         # evidence.
         print("\nmaintainer: could not read the open pull requests, so an offer answered")
-        print("by a pull request rather than a comment still reads as unanswered here.")
+        print("by a pull request rather than a comment still reads as unanswered here, and a")
+        print("holder who is working in one can read as stale.")
     if to_assign:
         print(f"\n{len(to_assign)} person/people replied and hold the label without an")
         print("assignment. The label is a promise; an assignment is the same promise")

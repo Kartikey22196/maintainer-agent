@@ -454,6 +454,9 @@ grep -qE '#272 +atanishka308 +14d' <<<"$out" \
     || bad "the maintainer touching an issue resets its staleness: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-90)"
 grep -q 'stale, a check-in is due' <<<"$out" \
     && ok "and an old claim is called stale" || bad "a stale claim is reported as active"
+grep -qE '#272.*PR #' <<<"$out" \
+    && bad "a claim nobody has a pull request for is reported as worked on" \
+    || ok "and no pull request is named when there is none"
 grep -q 'NOT assigned' <<<"$out" \
     && ok "a claim with no assignee is named as invisible to their dashboard" \
     || bad "a label-only claim looks the same as an assigned one"
@@ -463,6 +466,56 @@ out=$(PATH="$stub_dir:$PATH" MAINTAINER_STATE="$cm" MAINTAINER_SLUG=o/r MAINTAIN
 grep -q 'declares no CLAIM_LABEL' <<<"$out" \
     && ok "a profile that tracks no claims says so" || bad "claims assumes every project uses a label"
 
+
+echo "== a holder with an open pull request for the issue is not asked to check in (#431) =="
+# `claims` read only the age of the last comment for an assigned issue, so it asked for
+# a check-in on a hold that `stale` skipped, because its holder had an open pull request
+# closing it. #300 is the same after an offer that nobody turned into an assignment. #301
+# has a pull request by somebody else, and #302 one that only mentions it. #303 is one
+# day short of STALE_HOLD_DAYS: `claims` had a shorter window of its own, so it asked
+# for a check-in on a hold that `stale` did not name yet.
+hold_days="$(sed -n 's/^STALE_HOLD_DAYS=//p' "$root/lib/defaults.env")"
+export CLAIMS_ALMOST_AT
+CLAIMS_ALMOST_AT="$(date -u -d "$((hold_days - 1)) days ago - 1 hour" +%Y-%m-%dT%H:%M:%SZ)"
+cat > "$stub_dir/gh" <<'GHEOF'
+#!/usr/bin/env bash
+case "$*" in
+  *'pr list'*) cat <<'J'
+[{"number":391,"author":{"login":"Holder"},"title":"fix","body":"Closes #272"},
+ {"number":392,"author":{"login":"offered"},"title":"fix","body":"Fixes #300"},
+ {"number":393,"author":{"login":"driveby"},"title":"fix","body":"Closes #301"},
+ {"number":394,"author":{"login":"holder"},"title":"fix","body":"see #302"}]
+J
+    ;;
+  *'issue list'*) cat <<J
+[{"number":272,"title":"t","assignees":[{"login":"second"},{"login":"holder"}],"updatedAt":"${CLAIMS_NOW}","labels":[]},
+ {"number":300,"title":"t","assignees":[],"updatedAt":"${CLAIMS_NOW}","labels":[]},
+ {"number":301,"title":"t","assignees":[{"login":"holder"}],"updatedAt":"${CLAIMS_NOW}","labels":[]},
+ {"number":302,"title":"t","assignees":[{"login":"holder"}],"updatedAt":"${CLAIMS_NOW}","labels":[]},
+ {"number":303,"title":"t","assignees":[{"login":"holder"}],"updatedAt":"${CLAIMS_NOW}","labels":[]}]
+J
+    ;;
+  *issues/300/comments*) echo "{\"u\":\"t\",\"b\":\"@offered this one is yours\",\"at\":\"${CLAIMS_CLAIMANT_AT}\"}";;
+  *issues/303/comments*) echo "{\"u\":\"holder\",\"b\":\"mine\",\"at\":\"${CLAIMS_ALMOST_AT}\"}";;
+  *issues/*/comments*) echo "{\"u\":\"holder\",\"b\":\"mine\",\"at\":\"${CLAIMS_CLAIMANT_AT}\"}";;
+esac
+GHEOF
+chmod +x "$stub_dir/gh"
+out=$(PATH="$stub_dir:$PATH" MAINTAINER_STATE="$cm" MAINTAINER_SLUG=o/r MAINTAINER_REPO=/tmp \
+      MAINTAINER_ACCOUNT=t MAINTAINER_PROFILE=cv CLAIM_LABEL=claimed \
+      python3 "$root/bin/maintainer" claims 2>&1)
+grep -qE '#272 .*14d  active; working in PR #391$' <<<"$out" \
+    && ok "a holder with an open pull request is working in it" \
+    || bad "a holder with an open pull request is asked to check in: $(grep '#272' <<<"$out")"
+grep -qE '#300 .*14d  active; answered with PR #392' <<<"$out" \
+    && ok "and so is somebody who answered an offer with one" \
+    || bad "an offer answered with a pull request reads as stale: $(grep '#300' <<<"$out")"
+[ "$(grep -cE '#30[12] .*14d  stale, a check-in is due$' <<<"$out")" = 2 ] \
+    && ok "somebody else's pull request, or one that only mentions the issue, does not count" \
+    || bad "a quiet hold is hidden by an unrelated pull request: $(grep -E '#30[12]' <<<"$out" | tr '\n' ' ')"
+grep -qE "#303 .* $((hold_days - 1))d  active\$" <<<"$out" \
+    && ok "a hold that 'stale' does not name yet is not asked to check in either" \
+    || bad "claims asks for a check-in before STALE_HOLD_DAYS: $(grep '#303' <<<"$out")"
 
 echo "== a pull request answers an offer more strongly than a comment does =="
 # On 2026-09-07 `claims` reported sysknife#390 as "OFFERED 0d ago and never

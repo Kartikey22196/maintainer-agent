@@ -10,6 +10,17 @@ middle digit.
 
 ## [Unreleased]
 
+### Changed
+
+- **`CLAIM_STALE_DAYS` is gone; `claims` reads `STALE_HOLD_DAYS` (#431).** With 7 days for one and 9 for the other,
+  `claims` asked for a check-in on days 7 and 8 of a quiet hold while `stale` did not name it.
+
+### Fixed
+
+- **`claims` no longer asks for a check-in on a hold whose holder has an open pull request for it (#431).** It read
+  only the age of the holder's last comment, so #251 read as stale with PR #391 waiting on a review. It now
+  prints `active; working in PR #N`, and `stale` skips the same hold as before.
+
 ## [0.14.5] - 2026-12-27
 
 ### Added

@@ -34,8 +34,7 @@ same file, so a number is changed in one place.
 | `CATCHUP_SPREAD_SECONDS` | 0 | seconds over which a timer that fired late (more than `RandomizedDelaySec` plus `AccuracySec` after the time systemd set it for) spreads its start. The offset is fixed per profile and task. 0 turns it off. Together with `LOCK_WAIT` it must stay below the unit's `TimeoutStartSec` |
 | `RETENTION_DAYS` | 90 | days `maintainer gc` keeps logs and drafts. Minimum 1: `gc` refuses 0 or a negative value, which would delete every log and draft. `runs/` and `index.md` are never pruned |
 | `REPORT_MIN_LINES` | 3 | non-empty lines a run report needs below its heading before `finish` indexes it; `lib/preamble-core.md` asks a quiet run for exactly this many |
-| `CLAIM_STALE_DAYS` | 7 | days of silence after which `maintainer claims` marks a claim stale |
-| `STALE_HOLD_DAYS` | 9 | days of silence after which `maintainer stale` names a hold |
+| `STALE_HOLD_DAYS` | 9 | days of silence after which `maintainer stale` names a hold and `maintainer claims` marks it stale |
 | `FIXUP_QUIET_DAYS` | 10 | days an author must be silent after a review before `maintainer stalled` lists the pull request and `maintainer-repo fixup` may act on it |
 | `FIXUP_NOTICE_DAYS` | 5 | days between the heads-up comment and the fixup push. Covers the slowest comment reply seen on sysknife (4.0 days) |
 | `FIXUP_MAX_LINES` | 20 | most lines, added plus deleted, a fixup patch may change. Five times the 4 lines each past test-count edit changed |
